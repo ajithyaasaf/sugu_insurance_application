@@ -2,6 +2,54 @@ import { Request, Response, NextFunction } from 'express';
 import { reportService } from './report.service';
 import { sendSuccess } from '../../utils/apiResponse';
 
+function getPolicyExcelColumns(source: string, policyType?: string) {
+    const isExpiredRegister = source === 'policies-expired';
+    const typeLower = (policyType || '').toLowerCase();
+    const isHealthOrLife = typeLower === 'health' || typeLower === 'life';
+
+    const cols: { key: string; label: string }[] = [
+        { key: 'startDate', label: 'Start Date' },
+        { key: 'expiryDate', label: 'Expiry Date' },
+        { key: 'policyNumber', label: 'Policy No.' },
+        { key: 'customerName', label: 'Customer' },
+        ...(isExpiredRegister ? [{ key: 'customerAddress', label: 'Address' }] : []),
+    ];
+
+    if (isHealthOrLife) {
+        cols.push(
+            { key: 'policyType', label: 'Type' },
+            { key: 'productName', label: 'Product Name' },
+            { key: 'sumInsured', label: 'Sum Insured (₹)' },
+        );
+    } else {
+        cols.push(
+            { key: 'make', label: 'Make' },
+            { key: 'model', label: 'Model' },
+            { key: 'vehicleNumber', label: 'Vehicle No.' },
+            ...(isExpiredRegister ? [{ key: 'idv', label: 'IDV (₹)' }] : []),
+            { key: 'vehicleClass', label: 'Vehicle Class' },
+            { key: 'od', label: 'OD Premium (₹)' },
+            { key: 'tp', label: 'TP Premium (₹)' },
+        );
+    }
+
+    cols.push(
+        { key: 'premiumAmount', label: 'Premium (Net) (₹)' },
+        { key: 'tax', label: 'Tax (₹)' },
+        { key: 'totalPremium', label: 'Total Premium (₹)' },
+        { key: 'companyName', label: 'Company' },
+        { key: 'customerPhone', label: 'Phone' },
+        { key: 'policyOrigin', label: 'Origin' },
+        { key: 'dealerName', label: 'Dealer' },
+    );
+
+    if (isExpiredRegister) {
+        cols.push({ key: 'ncbPercentage', label: 'NCB (%)' });
+    }
+
+    return cols;
+}
+
 export class ReportController {
 
     // POST /api/reports/generate
@@ -64,52 +112,8 @@ export class ReportController {
                 ? columns.map((key: string) => (result.columns || []).find((c: any) => c.key === key)).filter(Boolean)
                 : result.columns || [];
 
-            if ((source === 'policies' || source === 'policies-expired') && format === 'xlsx') {
-                const typeLower = (filters?.policyType || '').toLowerCase();
-                if (typeLower === 'health' || typeLower === 'life') {
-                    reportColumns = [
-                        { key: 'startDate', label: 'Start Date' },
-                        { key: 'expiryDate', label: 'Expiry Date' },
-                        { key: 'policyNumber', label: 'Policy No.' },
-                        { key: 'customerName', label: 'Customer' },
-                        { key: 'policyType', label: 'Type' },
-                        { key: 'productName', label: 'Product Name' },
-                        { key: 'sumInsured', label: 'Sum Insured (₹)' },
-                        { key: 'premiumAmount', label: 'Premium (Net) (₹)' },
-                        { key: 'tax', label: 'Tax (₹)' },
-                        { key: 'totalPremium', label: 'Total Premium (₹)' },
-                        { key: 'companyName', label: 'Company' },
-                        { key: 'customerPhone', label: 'Phone' },
-                        { key: 'policyOrigin', label: 'Origin' },
-                        { key: 'dealerName', label: 'Dealer' }
-                    ];
-                    if (source === 'policies-expired') {
-                        reportColumns.push({ key: 'ncbPercentage', label: 'NCB (%)' });
-                    }
-                } else {
-                    reportColumns = [
-                        { key: 'startDate', label: 'Start Date' },
-                        { key: 'expiryDate', label: 'Expiry Date' },
-                        { key: 'policyNumber', label: 'Policy No.' },
-                        { key: 'customerName', label: 'Customer' },
-                        { key: 'make', label: 'Make' },
-                        { key: 'model', label: 'Model' },
-                        { key: 'vehicleNumber', label: 'Vehicle No.' },
-                        { key: 'vehicleClass', label: 'Vehicle Class' },
-                        { key: 'od', label: 'OD Premium (₹)' },
-                        { key: 'tp', label: 'TP Premium (₹)' },
-                        { key: 'premiumAmount', label: 'Premium (Net) (₹)' },
-                        { key: 'tax', label: 'Tax (₹)' },
-                        { key: 'totalPremium', label: 'Total Premium (₹)' },
-                        { key: 'companyName', label: 'Company' },
-                        { key: 'customerPhone', label: 'Phone' },
-                        { key: 'policyOrigin', label: 'Origin' },
-                        { key: 'dealerName', label: 'Dealer' }
-                    ];
-                    if (source === 'policies-expired') {
-                        reportColumns.push({ key: 'ncbPercentage', label: 'NCB (%)' });
-                    }
-                }
+            if ((source === 'policies' || source === 'policies-expired') && format === 'xlsx' && !groupBy) {
+                reportColumns = getPolicyExcelColumns(source, filters?.policyType);
             }
 
             if (format === 'xlsx') {

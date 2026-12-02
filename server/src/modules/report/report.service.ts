@@ -810,6 +810,7 @@ export class ReportService {
             return {
                 policyNumber: r.policyNumber || '—',
                 customerName: r.customer?.name || '—',
+                customerAddress: r.customer?.address?.trim() || '—',
                 customerPhone: r.customer?.phone || '—',
                 companyName: r.company?.name || '—',
                 dealerName: r.dealer?.name || (r.referenceName ? `Ref: ${r.referenceName}` : 'Direct'),
@@ -820,6 +821,7 @@ export class ReportService {
                 make: r.make || '—',
                 model: r.model || '—',
                 vehicleNumber: r.vehicleNumber || '—',
+                idv: r.idv || 0,
                 vehicleClass: formatReportVehicleClass(r.vehicleClass),
                 od: r.od || 0,
                 tp: r.tp || 0,
