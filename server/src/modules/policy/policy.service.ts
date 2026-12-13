@@ -241,6 +241,7 @@ export class PolicyService {
         thirtyDaysFromNow.setDate(thirtyDaysFromNow.getDate() + 30);
 
         const isExpiringSoon = status === 'expiring_soon' || expiringSoon === 'true' || expiringSoon === true;
+        const isMissed = status === 'missed';
 
         const andConditions: any[] = [];
 
@@ -285,6 +286,12 @@ export class PolicyService {
                     { tpEndDate: { gte: todayIST, lte: thirtyDaysFromNow } }
                 ]
             });
+        } else if (isMissed) {
+            const expiredFilter = buildStatusFilter('expired') as any;
+            if (expiredFilter.OR) {
+                andConditions.push({ OR: expiredFilter.OR });
+            }
+            andConditions.push({ renewals: { none: { deletedAt: null } } });
         } else if (status) {
             const statusFilterObj = buildStatusFilter(status) as any;
             if (statusFilterObj.OR) {
@@ -315,7 +322,7 @@ export class PolicyService {
                     }
                 }
             },
-            orderBy: isExpiringSoon ? { expiryDate: 'asc' } : { createdAt: 'desc' },
+            orderBy: isExpiringSoon ? { expiryDate: 'asc' } : isMissed ? { expiryDate: 'desc' } : { createdAt: 'desc' },
             skip: (page - 1) * limit,
             take: limit,
         });

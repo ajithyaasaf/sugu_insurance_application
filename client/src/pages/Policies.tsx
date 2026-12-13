@@ -486,7 +486,8 @@ const Policies: React.FC = () => {
                                 className="w-full"
                                 options={[
                                     ...statusOptions.map(s => ({ value: s, label: s.charAt(0).toUpperCase() + s.slice(1) })),
-                                    { value: 'expiring_soon', label: 'Expiring in 30 Days ⏱️' }
+                                    { value: 'expiring_soon', label: 'Expiring in 30 Days ⏱️' },
+                                    { value: 'missed', label: 'Missed Policy' }
                                 ]}
                                 value={statusFilter}
                                 onChange={setStatusFilter}
