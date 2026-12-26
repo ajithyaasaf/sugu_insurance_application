@@ -35,6 +35,7 @@ export const createLeadSchema = z.object({
         tpEndDate: z.string().optional().nullable(),
         referenceName: z.string().optional().nullable().or(z.literal('')),
         referenceLocation: z.string().optional().nullable().or(z.literal('')),
+        agentAccount: z.enum(['senthil', 'krishnaveni']).optional().nullable().or(z.literal('')),
     }),
 });
 
@@ -73,6 +74,7 @@ export const updateLeadSchema = z.object({
         tpEndDate: z.string().optional().nullable(),
         referenceName: z.string().optional().nullable().or(z.literal('')),
         referenceLocation: z.string().optional().nullable().or(z.literal('')),
+        agentAccount: z.enum(['senthil', 'krishnaveni']).optional().nullable().or(z.literal('')),
     }),
     params: z.object({
         id: z.string().uuid(),
@@ -112,5 +114,6 @@ export const convertLeadSchema = z.object({
         tpEndDate: z.string().optional().nullable(),
         referenceName: z.string().optional().nullable().or(z.literal('')),
         referenceLocation: z.string().optional().nullable().or(z.literal('')),
+        agentAccount: z.enum(['senthil', 'krishnaveni']).optional().nullable().or(z.literal('')),
     }),
 });

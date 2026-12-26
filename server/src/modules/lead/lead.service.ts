@@ -2,6 +2,7 @@ import prisma from '../../utils/prisma';
 import { Prisma, PolicyType, PolicyVehicleClass } from '@prisma/client';
 import { ownerFilter } from '../../utils/rbac';
 import { ActivityService } from '../activity/activity.service';
+import { isDocumentTrackedCompanyId, resolveDocumentTrackingFields } from '../../utils/documentTracking';
 
 interface CreateLeadInput {
     name: string;
@@ -36,6 +37,7 @@ interface CreateLeadInput {
     tpEndDate?: string | null;
     referenceName?: string | null;
     referenceLocation?: string | null;
+    agentAccount?: string | null;
 }
 
 interface UpdateLeadInput {
@@ -71,6 +73,7 @@ interface UpdateLeadInput {
     tpEndDate?: string | null;
     referenceName?: string | null;
     referenceLocation?: string | null;
+    agentAccount?: string | null;
 }
 
 export class LeadService {
@@ -84,6 +87,7 @@ export class LeadService {
         if (!calculatedTotal && (calculatedNet || data.tax)) {
             calculatedTotal = Math.round(((calculatedNet || 0) + (data.tax || 0)) * 100) / 100;
         }
+        const isTrackedCompany = await isDocumentTrackedCompanyId(data.companyId);
 
         const lead = await prisma.lead.create({
             data: {
@@ -123,6 +127,7 @@ export class LeadService {
                 discountPercentage: data.policyType === 'motor' ? (data.discountPercentage ?? null) : null,
                 referenceName: data.referenceName || null,
                 referenceLocation: data.referenceLocation || null,
+                agentAccount: isTrackedCompany ? (data.agentAccount || null) : null,
 
                 createdBy: role,
                 updatedBy: role,
@@ -215,7 +220,9 @@ export class LeadService {
     }
 
     async update(userId: string, role: string, id: string, data: UpdateLeadInput) {
-        await this.findById(userId, role, id);
+        const existingLead = await this.findById(userId, role, id);
+        const targetCompanyId = data.companyId !== undefined ? (data.companyId || null) : existingLead.companyId;
+        const isTrackedCompany = await isDocumentTrackedCompanyId(targetCompanyId);
 
         const lead = await prisma.lead.update({
             where: { id },
@@ -249,6 +256,7 @@ export class LeadService {
                     : data.discountPercentage,
                 referenceName: data.referenceName !== undefined ? (data.referenceName || null) : undefined,
                 referenceLocation: data.referenceLocation !== undefined ? (data.referenceLocation || null) : undefined,
+                agentAccount: !isTrackedCompany ? null : (data.agentAccount !== undefined ? (data.agentAccount || null) : undefined),
 
                 updatedBy: role,
             },
@@ -323,6 +331,7 @@ export class LeadService {
             referenceLocation?: string | null;
             tpStartDate?: string | null;
             tpEndDate?: string | null;
+            agentAccount?: string | null;
         }
     ) {
         const lead = await this.findById(userId, role, id);
@@ -360,6 +369,28 @@ export class LeadService {
                 );
             }
         }
+
+        const resolvedPolicyType = lead.policyType || extra.policyType;
+        const resolvedCompanyId = lead.companyId || extra.companyId;
+        const resolvedPremiumAmount = lead.premiumAmount !== null ? lead.premiumAmount : extra.premiumAmount;
+        const resolvedRawStartDate = lead.startDate || (extra.startDate ? new Date(extra.startDate) : null);
+        const resolvedRawExpiryDate = lead.expiryDate || (extra.expiryDate ? new Date(extra.expiryDate) : null);
+        const willCreatePolicy = Boolean(
+            resolvedPolicyType &&
+            resolvedPremiumAmount !== undefined &&
+            resolvedPremiumAmount !== null &&
+            resolvedRawStartDate &&
+            resolvedRawExpiryDate &&
+            resolvedCompanyId
+        );
+
+        const docTrackingFields = willCreatePolicy && resolvedCompanyId
+            ? await resolveDocumentTrackingFields({
+                companyId: resolvedCompanyId,
+                agentAccount: extra.agentAccount ?? lead.agentAccount,
+                mode: 'create',
+            })
+            : { agentAccount: null, documentStatus: null, documentSubmittedAt: null, documentNotes: null };
 
         const result = await prisma.$transaction(async (tx) => {
             // 1. Create Customer
@@ -449,6 +480,7 @@ export class LeadService {
                         discountPercentage: policyType === 'motor' ? (extra.discountPercentage ?? lead.discountPercentage ?? null) : null,
                         tpStartDate: policyType === 'motor' ? (lead.tpStartDate || (extra.tpStartDate ? new Date(extra.tpStartDate) : null)) : null,
                         tpEndDate: policyType === 'motor' ? (lead.tpEndDate || (extra.tpEndDate ? new Date(extra.tpEndDate) : null)) : null,
+                        ...docTrackingFields,
 
                         status: 'active',
                         createdBy: role,

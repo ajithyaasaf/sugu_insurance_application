@@ -67,6 +67,47 @@ export class PolicyController {
             });
         } catch (e: any) { e.statusCode ? sendError({ res, statusCode: e.statusCode, message: e.message }) : next(e); }
     }
+
+    async getDocumentStatuses(req: Request, res: Response, next: NextFunction) {
+        try {
+            const { page, limit, search, documentStatus, agentAccount, dateFrom, dateTo } = req.query as any;
+            const result = await policyService.getDocumentStatusPolicies(
+                req.user!.userId,
+                req.user!.role,
+                +page || 1,
+                +limit || 20,
+                search,
+                documentStatus,
+                agentAccount,
+                dateFrom,
+                dateTo
+            );
+            sendSuccess({
+                res,
+                statusCode: 200,
+                message: 'Document statuses fetched',
+                data: result.data,
+                meta: { ...result.meta, summary: result.summary },
+            });
+        } catch (e: any) { next(e); }
+    }
+
+    async updateDocumentStatus(req: Request, res: Response, next: NextFunction) {
+        try {
+            const policy = await policyService.updateDocumentStatus(
+                req.user!.userId,
+                req.user!.role,
+                req.params.id as string,
+                req.body
+            );
+            sendSuccess({
+                res,
+                statusCode: 200,
+                message: 'Document status updated',
+                data: policy,
+            });
+        } catch (e: any) { e.statusCode ? sendError({ res, statusCode: e.statusCode, message: e.message }) : next(e); }
+    }
 }
 
 export const policyController = new PolicyController();

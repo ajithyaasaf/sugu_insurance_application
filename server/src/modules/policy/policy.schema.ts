@@ -35,6 +35,7 @@ export const createPolicySchema = z.object({
         tpEndDate: z.string().optional().nullable(),
         referenceName: z.string().optional().nullable().or(z.literal('')),
         referenceLocation: z.string().optional().nullable().or(z.literal('')),
+        agentAccount: z.enum(['senthil', 'krishnaveni']).optional().nullable().or(z.literal('')),
     }),
 });
 
@@ -74,8 +75,18 @@ export const updatePolicySchema = z.object({
         tpEndDate: z.string().optional().nullable(),
         referenceName: z.string().optional().nullable().or(z.literal('')),
         referenceLocation: z.string().optional().nullable().or(z.literal('')),
+        agentAccount: z.enum(['senthil', 'krishnaveni']).optional().nullable().or(z.literal('')),
+    }),
+});
+
+export const updateDocumentStatusSchema = z.object({
+    body: z.object({
+        documentStatus: z.enum(['submitted', 'not_submitted']),
+        documentSubmittedAt: z.string().optional().nullable(),
+        documentNotes: z.string().max(500).optional().nullable(),
     }),
 });
 
 export type CreatePolicyInput = z.infer<typeof createPolicySchema>['body'];
 export type UpdatePolicyInput = z.infer<typeof updatePolicySchema>['body'];
+export type UpdateDocumentStatusInput = z.infer<typeof updateDocumentStatusSchema>['body'];

@@ -5,9 +5,10 @@ import Pagination from '../components/ui/Pagination';
 import EmptyState from '../components/ui/EmptyState';
 import SearchableSelect from '../components/ui/SearchableSelect';
 import PolicyFormFields from '../components/ui/PolicyFormFields';
+import AgentAccountRadio from '../components/ui/AgentAccountRadio';
 import TableSkeleton from '../components/ui/TableSkeleton';
 import { formatDate, formatCurrency, getStatusColor, daysUntil, formatRelativeDate, scrollToFirstError, formatVehicleClass } from '../utils/format';
-import { POLICY_TYPES as policyTypes, PREMIUM_MODES as premiumModes, POLICY_STATUSES as statusOptions, EDITABLE_POLICY_STATUSES, VEHICLE_CLASSES, DUAL_DATE_VEHICLE_CLASSES } from '../utils/constants';
+import { POLICY_TYPES as policyTypes, PREMIUM_MODES as premiumModes, POLICY_STATUSES as statusOptions, EDITABLE_POLICY_STATUSES, VEHICLE_CLASSES, DUAL_DATE_VEHICLE_CLASSES, isDocumentTrackedCompany } from '../utils/constants';
 import toast from 'react-hot-toast';
 import { HiOutlinePlus, HiOutlineSearch, HiOutlinePencil, HiOutlineTrash, HiOutlineDocumentText, HiOutlineRefresh, HiOutlineEye, HiOutlineFilter } from 'react-icons/hi';
 import { useNavigate, useNavigationType } from 'react-router-dom';
@@ -92,13 +93,13 @@ const Policies: React.FC = () => {
         sumInsured: '', premiumAmount: '', premiumMode: 'yearly', productName: '',
         make: '', model: '', vehicleClass: '', idv: '', od: '', tp: '', tax: '', totalPremium: '', paymentMethod: '', paidAmount: '', dealerId: '',
         registrationDate: '', policyOrigin: 'fresh', ncbPercentage: '', discountPercentage: '', tpStartDate: '', tpEndDate: '',
-        referenceName: '', referenceLocation: ''
+        referenceName: '', referenceLocation: '', agentAccount: ''
     });
     const [editStatus, setEditStatus] = useState<'active' | 'cancelled'>('active');
     const [renewForm, setRenewForm] = useState({
         companyId: '', startDate: '', expiryDate: '', premiumAmount: '', totalPremium: '', policyNumber: '', paidAmount: '',
         paymentMethod: 'Online',
-        od: '', tp: '', tax: '', policyOrigin: 'in_system_renewal', ncbPercentage: '', discountPercentage: '', idv: '', tpStartDate: '', tpEndDate: ''
+        od: '', tp: '', tax: '', policyOrigin: 'in_system_renewal', ncbPercentage: '', discountPercentage: '', idv: '', tpStartDate: '', tpEndDate: '', agentAccount: ''
     });
     type PaymentMode = 'pending' | 'partial' | 'paid';
     const [renewPaymentMode, setRenewPaymentMode] = useState<PaymentMode>('pending');
@@ -159,7 +160,7 @@ const Policies: React.FC = () => {
 
     const openCreate = () => {
         setEditing(null);
-        setForm({ customerId: '', companyId: '', policyNumber: '', policyType: 'motor', vehicleNumber: '', startDate: '', expiryDate: '', sumInsured: '', premiumAmount: '', premiumMode: 'yearly', productName: '', make: '', model: '', vehicleClass: '', idv: '', od: '', tp: '', tax: '', totalPremium: '', paymentMethod: '', paidAmount: '', dealerId: '', registrationDate: '', policyOrigin: 'fresh', ncbPercentage: '', discountPercentage: '', tpStartDate: '', tpEndDate: '', referenceName: '', referenceLocation: '' });
+        setForm({ customerId: '', companyId: '', policyNumber: '', policyType: 'motor', vehicleNumber: '', startDate: '', expiryDate: '', sumInsured: '', premiumAmount: '', premiumMode: 'yearly', productName: '', make: '', model: '', vehicleClass: '', idv: '', od: '', tp: '', tax: '', totalPremium: '', paymentMethod: '', paidAmount: '', dealerId: '', registrationDate: '', policyOrigin: 'fresh', ncbPercentage: '', discountPercentage: '', tpStartDate: '', tpEndDate: '', referenceName: '', referenceLocation: '', agentAccount: '' });
         setEditStatus('active');
         setErrors({});
         setModalOpen(true);
@@ -182,7 +183,8 @@ const Policies: React.FC = () => {
             tpStartDate: p.tpStartDate ? p.tpStartDate.split('T')[0] : '',
             tpEndDate: p.tpEndDate ? p.tpEndDate.split('T')[0] : '',
             referenceName: p.referenceName || '',
-            referenceLocation: p.referenceLocation || ''
+            referenceLocation: p.referenceLocation || '',
+            agentAccount: p.agentAccount || ''
         });
         setEditStatus((p.status === 'cancelled' ? 'cancelled' : 'active') as 'active' | 'cancelled');
         setErrors({});
@@ -214,6 +216,11 @@ const Policies: React.FC = () => {
             if (isNaN(disc) || disc < 0 || disc > 100) {
                 errs.discountPercentage = 'Discount must be between 0% and 100%';
             }
+        }
+        const isTrackedCompany = isDocumentTrackedCompany(companies, form.companyId);
+        const requireAgentAccount = isTrackedCompany && (!editing || Boolean(editing.documentStatus) || editing.companyId !== form.companyId);
+        if (requireAgentAccount && !form.agentAccount) {
+            errs.agentAccount = 'Please select Senthil or Krishnaveni for New India Assurance';
         }
         return errs;
     };
@@ -253,6 +260,7 @@ const Policies: React.FC = () => {
                 discountPercentage: form.discountPercentage !== '' && form.discountPercentage !== undefined && form.discountPercentage !== null ? parseFloat(form.discountPercentage as string) : (editing ? null : undefined),
                 tpStartDate: DUAL_DATE_VEHICLE_CLASSES.includes(form.vehicleClass) && form.tpStartDate ? form.tpStartDate : null,
                 tpEndDate: DUAL_DATE_VEHICLE_CLASSES.includes(form.vehicleClass) && form.tpEndDate ? form.tpEndDate : null,
+                agentAccount: isDocumentTrackedCompany(companies, form.companyId) ? (form.agentAccount || null) : null,
                 ...(editing ? { status: editStatus } : {}),
             };
             if (editing) {
@@ -288,6 +296,11 @@ const Policies: React.FC = () => {
     const handleRenewChange = (field: string, value: string) => {
         setRenewForm(prev => {
             const updated = { ...prev, [field]: value };
+            if (field === 'companyId') {
+                if (!isDocumentTrackedCompany(companies, value)) {
+                    updated.agentAccount = '';
+                }
+            }
             if (field === 'od' || field === 'tp' || field === 'tax' || field === 'premiumAmount') {
                 const od = parseFloat(field === 'od' ? value : prev.od) || 0;
                 const tp = parseFloat(field === 'tp' ? value : prev.tp) || 0;
@@ -349,6 +362,7 @@ const Policies: React.FC = () => {
             idv: p.idv?.toString() || '',
             tpStartDate: p.tpStartDate ? start.toISOString().split('T')[0] : '',
             tpEndDate: p.tpEndDate ? newExpiry.toISOString().split('T')[0] : '',
+            agentAccount: p.agentAccount || '',
         });
         const parentHadClaim = p.claims?.some((c: any) => c.status !== 'REJECTED');
         setRenewingParentHadClaim(!!parentHadClaim);
@@ -377,6 +391,9 @@ const Policies: React.FC = () => {
             if (isNaN(disc) || disc < 0 || disc > 100) {
                 errs.discountPercentage = 'Discount must be between 0% and 100%';
             }
+        }
+        if (isDocumentTrackedCompany(companies, renewForm.companyId) && !renewForm.agentAccount) {
+            errs.agentAccount = 'Please select Senthil or Krishnaveni for New India Assurance';
         }
         return errs;
     };
@@ -408,6 +425,7 @@ const Policies: React.FC = () => {
                 idv: (renewForm.idv !== '' && renewForm.idv !== undefined) ? parseFloat(renewForm.idv) : undefined,
                 tpStartDate: isDualDate && renewForm.tpStartDate ? renewForm.tpStartDate : null,
                 tpEndDate: isDualDate && renewForm.tpEndDate ? renewForm.tpEndDate : null,
+                agentAccount: isDocumentTrackedCompany(companies, renewForm.companyId) ? renewForm.agentAccount : null,
             });
             toast.success('Policy renewed!');
             setRenewModalOpen(false); fetchPolicies(meta.page);
@@ -684,6 +702,7 @@ const Policies: React.FC = () => {
                         dealers={dealers}
                         customers={customers}
                         isEditing={!!editing}
+                        requireAgentAccount={!editing || Boolean(editing.documentStatus) || editing.companyId !== form.companyId}
                         errors={errors}
                         setErrors={setErrors}
                         onCustomerCreated={(newCustomer) => setCustomers(prev => [newCustomer, ...prev.filter(c => c.id !== newCustomer.id)])}
@@ -752,6 +771,16 @@ const Policies: React.FC = () => {
                             <input className={`input ${renewErrors.policyNumber ? 'border-red-500 focus:ring-red-400' : ''}`} value={renewForm.policyNumber} onChange={(e) => handleRenewChange('policyNumber', e.target.value)} />
                             {renewErrors.policyNumber && <p className="text-xs text-red-500 mt-1">{renewErrors.policyNumber}</p>}
                         </div>
+
+                        {isDocumentTrackedCompany(companies, renewForm.companyId) && (
+                            <AgentAccountRadio
+                                value={renewForm.agentAccount || ''}
+                                onChange={(val) => handleRenewChange('agentAccount', val)}
+                                error={renewErrors.agentAccount}
+                                required={true}
+                                name="renewAgentAccount"
+                            />
+                        )}
 
                         {(() => {
                             const isDualDate = DUAL_DATE_VEHICLE_CLASSES.includes(renewingPolicy?.vehicleClass);

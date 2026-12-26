@@ -11,6 +11,7 @@ interface ApiResponseOptions {
         limit?: number;
         total?: number;
         totalPages?: number;
+        [key: string]: unknown;
     };
 }
 

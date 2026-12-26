@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import SearchableSelect from './SearchableSelect';
 import QuickCustomerModal from './QuickCustomerModal';
+import AgentAccountRadio from './AgentAccountRadio';
 import { HiOutlinePlus } from 'react-icons/hi';
-import { POLICY_TYPES, VEHICLE_CLASSES, MOTOR_VEHICLE_CLASSES, NON_MOTOR_VEHICLE_CLASSES, PREMIUM_MODES, DUAL_DATE_VEHICLE_CLASSES } from '../../utils/constants';
+import { POLICY_TYPES, VEHICLE_CLASSES, MOTOR_VEHICLE_CLASSES, NON_MOTOR_VEHICLE_CLASSES, PREMIUM_MODES, DUAL_DATE_VEHICLE_CLASSES, isDocumentTrackedCompany } from '../../utils/constants';
 import { formatDateInput, formatVehicleClass } from '../../utils/format';
 
 interface PolicyFormFieldsProps {
@@ -18,9 +19,10 @@ interface PolicyFormFieldsProps {
     errors?: Record<string, string>;
     setErrors?: React.Dispatch<React.SetStateAction<Record<string, string>>>;
     onCustomerCreated?: (newCustomer: any) => void;
+    requireAgentAccount?: boolean;
 }
 
-const PolicyFormFields: React.FC<PolicyFormFieldsProps> = ({ form, setForm, companies = [], dealers = [], customers = [], isEditing = false, showQuoteHeader = false, isRenewal = false, parentHadClaim = false, errors = {}, setErrors, onCustomerCreated }) => {
+const PolicyFormFields: React.FC<PolicyFormFieldsProps> = ({ form, setForm, companies = [], dealers = [], customers = [], isEditing = false, showQuoteHeader = false, isRenewal = false, parentHadClaim = false, errors = {}, setErrors, onCustomerCreated, requireAgentAccount = !isEditing && !showQuoteHeader }) => {
     const isMotor = form.policyType === 'motor';
     const isNonMotor = form.policyType === 'non_motor';
     const isRequired = !showQuoteHeader;
@@ -276,7 +278,16 @@ const PolicyFormFields: React.FC<PolicyFormFieldsProps> = ({ form, setForm, comp
                         .map(c => ({ value: c?.id, label: c?.name }))
                     }
                     value={form.companyId || ''}
-                    onChange={(val) => handleChange('companyId', val)}
+                    onChange={(val) => {
+                        setForm((prev: any) => ({
+                            ...prev,
+                            companyId: val,
+                            ...(isDocumentTrackedCompany(companies, val) ? {} : { agentAccount: '' }),
+                        }));
+                        if (typeof setErrors === 'function') {
+                            setErrors((prev: any) => ({ ...prev, companyId: '', agentAccount: '' }));
+                        }
+                    }}
                     allLabel="None"
                     hasError={!!errors.companyId}
                 />
@@ -294,6 +305,16 @@ const PolicyFormFields: React.FC<PolicyFormFieldsProps> = ({ form, setForm, comp
                 />
                 {errors.policyNumber && <p className="text-xs text-red-500 mt-1">{errors.policyNumber}</p>}
             </div>
+
+            {isDocumentTrackedCompany(companies, form.companyId) && (
+                <AgentAccountRadio
+                    value={form.agentAccount || ''}
+                    onChange={(val) => handleChange('agentAccount', val)}
+                    error={errors.agentAccount}
+                    required={requireAgentAccount}
+                    name={showQuoteHeader ? 'leadAgentAccount' : 'policyAgentAccount'}
+                />
+            )}
 
             {/* Business Sourcing Channel (Direct / Dealer / Reference) */}
             <div className="col-span-full bg-surface-50/75 border border-surface-200/80 rounded-xl p-3.5 space-y-3">

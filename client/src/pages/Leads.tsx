@@ -5,11 +5,12 @@ import Pagination from '../components/ui/Pagination';
 import EmptyState from '../components/ui/EmptyState';
 import SearchableSelect from '../components/ui/SearchableSelect';
 import PolicyFormFields from '../components/ui/PolicyFormFields';
+import AgentAccountRadio from '../components/ui/AgentAccountRadio';
 import TableSkeleton from '../components/ui/TableSkeleton';
 import { formatDate, getStatusColor, scrollToFirstError, formatVehicleClass } from '../utils/format';
 import toast from 'react-hot-toast';
 import { HiOutlinePlus, HiOutlineSearch, HiOutlinePencil, HiOutlineTrash, HiOutlineUserAdd, HiOutlineTrendingUp } from 'react-icons/hi';
-import { LEAD_STATUSES as statusOptions, VEHICLE_CLASSES, DUAL_DATE_VEHICLE_CLASSES } from '../utils/constants';
+import { LEAD_STATUSES as statusOptions, VEHICLE_CLASSES, DUAL_DATE_VEHICLE_CLASSES, isDocumentTrackedCompany } from '../utils/constants';
 import Button from '../components/ui/Button';
 
 const Leads: React.FC = () => {
@@ -44,7 +45,7 @@ const Leads: React.FC = () => {
         dealerId: '', registrationDate: '', policyOrigin: 'fresh', ncbPercentage: '', discountPercentage: '',
         productName: '', sumInsured: '',
         tpStartDate: '', tpEndDate: '',
-        referenceName: '', referenceLocation: ''
+        referenceName: '', referenceLocation: '', agentAccount: ''
     };
     const [form, setForm] = useState(initialFormState);
     const [errors, setErrors] = useState<Record<string, string>>({});
@@ -71,6 +72,7 @@ const Leads: React.FC = () => {
         dealerId: '',
         referenceName: '',
         referenceLocation: '',
+        agentAccount: '',
     });
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isConverting, setIsConverting] = useState(false);
@@ -145,6 +147,9 @@ const Leads: React.FC = () => {
                 errs.discountPercentage = 'Discount must be between 0% and 100%';
             }
         }
+        if (isDocumentTrackedCompany(companies, form.companyId) && !form.agentAccount) {
+            errs.agentAccount = 'Please select Senthil or Krishnaveni for New India Assurance';
+        }
         return errs;
     };
 
@@ -190,7 +195,8 @@ const Leads: React.FC = () => {
             ncbPercentage: lead.ncbPercentage !== null && lead.ncbPercentage !== undefined ? lead.ncbPercentage.toString() : '',
             discountPercentage: lead.discountPercentage !== null && lead.discountPercentage !== undefined ? lead.discountPercentage.toString() : '',
             tpStartDate: safeDateInput(lead.tpStartDate),
-            tpEndDate: safeDateInput(lead.tpEndDate)
+            tpEndDate: safeDateInput(lead.tpEndDate),
+            agentAccount: lead.agentAccount || ''
         });
         setModalOpen(true);
     };
@@ -235,6 +241,7 @@ const Leads: React.FC = () => {
                 policyOrigin: form.policyOrigin,
                 ncbPercentage: form.policyType === 'motor' && form.ncbPercentage ? parseFloat(form.ncbPercentage as string) : undefined,
                 discountPercentage: form.policyType === 'motor' && (form as any).discountPercentage ? parseFloat((form as any).discountPercentage as string) : undefined,
+                agentAccount: isDocumentTrackedCompany(companies, form.companyId) ? (form.agentAccount || null) : null,
             };
 
             if (editing) {
@@ -295,6 +302,7 @@ const Leads: React.FC = () => {
             dealerId: lead.dealerId || '',
             referenceName: lead.referenceName || '',
             referenceLocation: lead.referenceLocation || '',
+            agentAccount: lead.agentAccount || '',
         });
         setErrors({});
         setConvertModalOpen(true);
@@ -316,6 +324,9 @@ const Leads: React.FC = () => {
 
         if (!policyType) errs.policyType = 'Policy type is required';
         if (!companyId) errs.companyId = 'Insurer is required';
+        if (isDocumentTrackedCompany(companies, companyId) && !(convertingLead?.agentAccount || convertForm.agentAccount)) {
+            errs.agentAccount = 'Please select Senthil or Krishnaveni for New India Assurance';
+        }
         if (!policyNumber) errs.policyNumber = 'Policy number is required';
         if (premiumAmount === '' || premiumAmount === undefined || premiumAmount === null) errs.premiumAmount = 'Premium is required';
         if (!startDate) errs.startDate = 'Start date is required';
@@ -371,6 +382,9 @@ const Leads: React.FC = () => {
                 dealerId: convertForm.dealerId || convertingLead?.dealerId || undefined,
                 referenceName: convertForm.referenceName?.trim() || convertingLead?.referenceName || undefined,
                 referenceLocation: convertForm.referenceLocation?.trim() || convertingLead?.referenceLocation || undefined,
+                agentAccount: isDocumentTrackedCompany(companies, companyId)
+                    ? (convertingLead?.agentAccount || convertForm.agentAccount || null)
+                    : null,
                 
                 // Dynamically append any missing details provided inline in the modal
                 ...(!convertingLead?.policyType && { policyType: convertForm.policyType }),
@@ -555,6 +569,7 @@ const Leads: React.FC = () => {
                         dealers={dealers}
                         isEditing={!!editing}
                         showQuoteHeader
+                        requireAgentAccount={isDocumentTrackedCompany(companies, form.companyId)}
                         errors={errors}
                         setErrors={setErrors}
                     />
@@ -622,6 +637,7 @@ const Leads: React.FC = () => {
                     {convertingLead && (
                         (!convertingLead.policyType ||
                          !convertingLead.companyId ||
+                         (isDocumentTrackedCompany(companies, convertingLead.companyId || convertForm.companyId) && !convertingLead.agentAccount) ||
                          !convertingLead.policyNumber ||
                          (convertingLead.premiumAmount === null || convertingLead.premiumAmount === undefined) ||
                          !convertingLead.startDate ||
@@ -682,14 +698,31 @@ const Leads: React.FC = () => {
                                             }
                                             value={convertForm.companyId}
                                             onChange={(val) => {
-                                                setConvertForm(prev => ({ ...prev, companyId: val }));
-                                                setErrors(prev => ({ ...prev, companyId: '' }));
+                                                setConvertForm(prev => ({
+                                                    ...prev,
+                                                    companyId: val,
+                                                    ...(isDocumentTrackedCompany(companies, val) ? {} : { agentAccount: '' }),
+                                                }));
+                                                setErrors(prev => ({ ...prev, companyId: '', agentAccount: '' }));
                                             }}
                                             placeholder="Select Insurer"
                                             hasError={!!errors.companyId}
                                         />
                                         {errors.companyId && <p className="text-xs text-red-500 mt-1">{errors.companyId}</p>}
                                     </div>
+                                )}
+
+                                {isDocumentTrackedCompany(companies, convertingLead?.companyId || convertForm.companyId) && !convertingLead?.agentAccount && (
+                                    <AgentAccountRadio
+                                        value={convertForm.agentAccount || ''}
+                                        onChange={(val) => {
+                                            setConvertForm(prev => ({ ...prev, agentAccount: val }));
+                                            setErrors(prev => ({ ...prev, agentAccount: '' }));
+                                        }}
+                                        error={errors.agentAccount}
+                                        required={true}
+                                        name="convertAgentAccount"
+                                    />
                                 )}
 
                                 {!convertingLead?.policyNumber && (

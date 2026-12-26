@@ -18,6 +18,7 @@ import Reports from './pages/Reports';
 import Commissions from './pages/Commissions';
 import Activities from './pages/Activities';
 import Offers from './pages/Offers';
+import DocumentStatus from './pages/DocumentStatus';
 import UnderConstruction from './pages/UnderConstruction';
 
 const IS_MAINTENANCE_MODE = import.meta.env.VITE_MAINTENANCE_MODE === 'true';
@@ -113,6 +114,14 @@ const App: React.FC = () => {
                                 <Route path="/customers" element={<Customers />} />
                                 <Route path="/policies" element={<Policies />} />
                                 <Route path="/policies/:id" element={<PolicyDetail />} />
+                                <Route
+                                    path="/document-status"
+                                    element={
+                                        <RoleProtectedRoute roles={['agent', 'admin']}>
+                                            <DocumentStatus />
+                                        </RoleProtectedRoute>
+                                    }
+                                />
                                 <Route
                                     path="/payments"
                                     element={

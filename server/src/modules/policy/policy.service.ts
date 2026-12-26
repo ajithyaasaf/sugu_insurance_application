@@ -3,6 +3,12 @@ import { Prisma } from '@prisma/client';
 import { buildStatusFilter, mapPolicyStatus, getStartOfTodayIST, getStartOfDayIST, getEndOfDayIST } from '../../utils/date';
 import { ownerFilter } from '../../utils/rbac';
 import { ActivityService } from '../activity/activity.service';
+import {
+    findDocumentTrackedCompanyIds,
+    isDocumentTrackedCompanyName,
+    resolveDocumentTrackingFields,
+} from '../../utils/documentTracking';
+import type { UpdateDocumentStatusInput } from './policy.schema';
 
 interface CreatePolicyInput {
     customerId: string;
@@ -37,6 +43,7 @@ interface CreatePolicyInput {
     tpEndDate?: string | null;
     referenceName?: string | null;
     referenceLocation?: string | null;
+    agentAccount?: string | null;
 }
 
 /** Only these two statuses can be set manually on an existing policy. */
@@ -90,6 +97,12 @@ export class PolicyService {
             }
         }
 
+        const docTrackingFields = await resolveDocumentTrackingFields({
+            companyId: data.companyId,
+            agentAccount: data.agentAccount,
+            mode: 'create',
+        });
+
         const result = await prisma.$transaction(async (tx) => {
             const policy = await tx.policy.create({
                 data: {
@@ -126,6 +139,7 @@ export class PolicyService {
                     referenceLocation: data.referenceLocation || null,
                     tpStartDate: data.tpStartDate ? new Date(data.tpStartDate) : null,
                     tpEndDate: data.tpEndDate ? new Date(data.tpEndDate) : null,
+                    ...docTrackingFields,
                     createdBy: role,
                     updatedBy: role,
                 },
@@ -446,6 +460,14 @@ export class PolicyService {
             }
         }
 
+        const targetCompanyId = data.companyId || policy.companyId;
+        const docTrackingFields = await resolveDocumentTrackingFields({
+            companyId: targetCompanyId,
+            agentAccount: data.agentAccount,
+            mode: 'edit',
+            existingPolicy: policy,
+        });
+
         // Use transaction to sync premium changes to pending payments if needed
         const result = await prisma.$transaction(async (tx) => {
             const updatedPolicy = await tx.policy.update({
@@ -466,6 +488,7 @@ export class PolicyService {
                     cancelledAt,
                     registrationDate: data.registrationDate ? new Date(data.registrationDate) : undefined,
                     vehicleClass: data.vehicleClass as any,
+                    ...docTrackingFields,
                     updatedBy: role,
                     lostReason: undefined, // Ensure stale field never persists
                 } as any,
@@ -642,6 +665,19 @@ export class PolicyService {
             }
         }
 
+        const renewCompanyId = data.companyId || originalPolicy.companyId;
+        const renewAccountInput =
+            data.agentAccount !== undefined
+                ? data.agentAccount
+                : renewCompanyId === originalPolicy.companyId
+                    ? originalPolicy.agentAccount
+                    : undefined;
+        const docTrackingFields = await resolveDocumentTrackingFields({
+            companyId: renewCompanyId,
+            agentAccount: renewAccountInput,
+            mode: 'renew',
+        });
+
         const result = await prisma.$transaction(async (tx: any) => {
             // Mark original as expired
             await tx.policy.update({
@@ -654,7 +690,7 @@ export class PolicyService {
                 data: {
                     userId,
                     customerId: originalPolicy.customerId,
-                    companyId: data.companyId || originalPolicy.companyId,
+                    companyId: renewCompanyId,
                     policyNumber: data.policyNumber,
                     policyType: originalPolicy.policyType,
                     vehicleNumber: data.vehicleNumber || originalPolicy.vehicleNumber,
@@ -685,6 +721,7 @@ export class PolicyService {
                     referenceLocation: (data as any).referenceLocation !== undefined ? (data as any).referenceLocation : originalPolicy.referenceLocation,
                     tpStartDate: data.tpStartDate ? new Date(data.tpStartDate) : (originalPolicy.tpStartDate ? new Date(originalPolicy.tpStartDate) : null),
                     tpEndDate: data.tpEndDate ? new Date(data.tpEndDate) : (originalPolicy.tpEndDate ? new Date(originalPolicy.tpEndDate) : null),
+                    ...docTrackingFields,
                     createdBy: role,
                     updatedBy: role,
                 },
@@ -799,6 +836,171 @@ export class PolicyService {
         });
 
         return result.count;
+    }
+
+    async getDocumentStatusPolicies(
+        userId: string,
+        role: string,
+        page = 1,
+        limit = 20,
+        search?: string,
+        documentStatus?: string,
+        agentAccount?: string,
+        dateFrom?: string,
+        dateTo?: string
+    ) {
+        const companyIds = await findDocumentTrackedCompanyIds();
+        if (companyIds.length === 0) {
+            return {
+                data: [],
+                meta: { total: 0, page, limit, totalPages: 0 },
+                summary: {
+                    total: 0,
+                    notSubmittedCount: 0,
+                    submittedCount: 0,
+                    senthilCount: 0,
+                    krishnaveniCount: 0,
+                },
+            };
+        }
+
+        const baseWhere: any = {
+            ...ownerFilter(userId, role),
+            deletedAt: null,
+            status: { not: 'cancelled' },
+            companyId: { in: companyIds },
+            documentStatus: { not: null },
+        };
+
+        const listWhere: any = {
+            ...baseWhere,
+            ...(documentStatus && { documentStatus }),
+            ...(agentAccount && { agentAccount }),
+            ...((dateFrom || dateTo) && {
+                startDate: {
+                    ...(dateFrom && { gte: getStartOfDayIST(dateFrom) }),
+                    ...(dateTo && { lte: getEndOfDayIST(dateTo) }),
+                },
+            }),
+            ...(search && {
+                OR: [
+                    { customer: { name: { contains: search, mode: 'insensitive' } } },
+                    { customer: { phone: { contains: search } } },
+                    { policyNumber: { contains: search, mode: 'insensitive' } },
+                    { vehicleNumber: { contains: search, mode: 'insensitive' } },
+                ],
+            }),
+        };
+
+        const [
+            total,
+            policies,
+            summaryTotal,
+            notSubmittedCount,
+            submittedCount,
+            senthilCount,
+            krishnaveniCount,
+        ] = await Promise.all([
+            prisma.policy.count({ where: listWhere }),
+            prisma.policy.findMany({
+                where: listWhere,
+                include: {
+                    customer: true,
+                    company: true,
+                    dealer: true,
+                },
+                orderBy: [
+                    { documentStatus: 'asc' }, // 'not_submitted' before 'submitted'
+                    { startDate: 'desc' },
+                    { createdAt: 'desc' },
+                ],
+                skip: (page - 1) * limit,
+                take: limit,
+            }),
+            prisma.policy.count({ where: baseWhere }),
+            prisma.policy.count({ where: { ...baseWhere, documentStatus: 'not_submitted' } }),
+            prisma.policy.count({ where: { ...baseWhere, documentStatus: 'submitted' } }),
+            prisma.policy.count({ where: { ...baseWhere, agentAccount: 'senthil' } }),
+            prisma.policy.count({ where: { ...baseWhere, agentAccount: 'krishnaveni' } }),
+        ]);
+
+        return {
+            data: policies.map(mapPolicyStatus),
+            meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+            summary: {
+                total: summaryTotal,
+                notSubmittedCount,
+                submittedCount,
+                senthilCount,
+                krishnaveniCount,
+            },
+        };
+    }
+
+    async updateDocumentStatus(userId: string, role: string, id: string, data: UpdateDocumentStatusInput) {
+        const policy = await this.findById(userId, role, id);
+
+        if (!isDocumentTrackedCompanyName(policy.company?.name)) {
+            throw Object.assign(
+                new Error('Document status tracking is only available for New India Assurance policies'),
+                { statusCode: 400 }
+            );
+        }
+
+        if (policy.status === 'cancelled') {
+            throw Object.assign(
+                new Error('Cannot update document status for a cancelled policy'),
+                { statusCode: 400 }
+            );
+        }
+
+        let submittedAt: Date | null = null;
+        if (data.documentStatus === 'submitted') {
+            if (data.documentSubmittedAt) {
+                if (/^\d{4}-\d{2}-\d{2}$/.test(data.documentSubmittedAt)) {
+                    submittedAt = new Date(`${data.documentSubmittedAt}T12:00:00.000+05:30`);
+                } else {
+                    const parsed = new Date(data.documentSubmittedAt);
+                    if (isNaN(parsed.getTime())) {
+                        throw Object.assign(new Error('Invalid submitted date'), { statusCode: 400 });
+                    }
+                    submittedAt = parsed;
+                }
+            } else {
+                submittedAt = new Date();
+            }
+        }
+
+        const updated = await prisma.policy.update({
+            where: { id },
+            data: {
+                documentStatus: data.documentStatus,
+                documentSubmittedAt: submittedAt,
+                documentNotes: data.documentNotes !== undefined ? (data.documentNotes?.trim() || null) : undefined,
+                updatedBy: role,
+            },
+            include: { customer: true, company: true, dealer: true },
+        });
+
+        const statusLabel = data.documentStatus === 'submitted' ? 'Submitted' : 'Not Submitted';
+        ActivityService.logActivity({
+            userId,
+            userRole: role,
+            action: 'STATUS_CHANGE',
+            entityType: 'policy',
+            entityId: id,
+            title: `Document Status: ${statusLabel} (${updated.policyNumber || updated.customer?.name})`,
+            description: `Updated New India Assurance document status to ${statusLabel}${data.documentNotes ? ` — ${data.documentNotes}` : ''}`,
+            metadata: {
+                policyId: id,
+                oldStatus: policy.documentStatus,
+                newStatus: data.documentStatus,
+                documentSubmittedAt: submittedAt,
+                agentAccount: updated.agentAccount,
+            },
+        });
+
+        return mapPolicyStatus(updated);
     }
 }
 

@@ -89,6 +89,7 @@ model Lead {
   tpEndDate         DateTime?
   referenceName     String?
   referenceLocation String?
+  agentAccount      String?
   user              User                @relation(fields: [userId], references: [id])
 
   @@index([userId])
@@ -175,6 +176,10 @@ model Policy {
   tpEndDate          DateTime?
   referenceName      String?
   referenceLocation  String?
+  agentAccount       String?
+  documentStatus     String?
+  documentSubmittedAt DateTime?
+  documentNotes      String?
   claims             Claim[]
   commissionPolicies CommissionPolicy[]
   followUps          FollowUp[]
@@ -189,6 +194,7 @@ model Policy {
   @@index([userId])
   @@index([customerId])
   @@index([companyId])
+  @@index([companyId, documentStatus])
   @@index([expiryDate])
   @@index([createdAt])
   @@index([status])

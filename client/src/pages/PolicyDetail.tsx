@@ -156,6 +156,28 @@ const PolicyDetail: React.FC = () => {
                                     <p className="text-xs font-bold text-surface-400 uppercase tracking-wider">Company</p>
                                     <p className="text-sm font-medium text-surface-900">{policy.company?.name}</p>
                                     <p className="text-xs text-surface-500">{policy.company?.category}</p>
+                                    {policy.agentAccount && (
+                                        <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                                            <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                                                policy.agentAccount === 'krishnaveni'
+                                                    ? 'bg-purple-50 text-purple-700 border border-purple-200'
+                                                    : 'bg-blue-50 text-blue-700 border border-blue-200'
+                                            }`}>
+                                                Account: {policy.agentAccount === 'krishnaveni' ? 'Krishnaveni' : 'Senthil'}
+                                            </span>
+                                            {policy.documentStatus && (
+                                                <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                                                    policy.documentStatus === 'submitted'
+                                                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                                        : 'bg-amber-50 text-amber-700 border border-amber-200'
+                                                }`}>
+                                                    Docs: {policy.documentStatus === 'submitted'
+                                                        ? `Submitted${policy.documentSubmittedAt ? ` (${formatDate(policy.documentSubmittedAt)})` : ''}`
+                                                        : 'Not Submitted'}
+                                                </span>
+                                            )}
+                                        </div>
+                                    )}
                                 </div>
                             </div>
                             <div className="flex items-start gap-3">
