@@ -95,9 +95,18 @@ export const generateDocumentStatusPdf = ({
         doc.text(`Policy Start Period: ${fromStr} to ${toStr}`, margin + 4, 53);
     }
 
-    // 3. Policies Table
+    // 3. Policies Table (sorted ascending by Policy Number for this PDF only)
+    const sortedPolicies = [...policies].sort((a, b) => {
+        const pA = String(a?.policyNumber || '').trim();
+        const pB = String(b?.policyNumber || '').trim();
+        if (!pA && !pB) return 0;
+        if (!pA) return 1;
+        if (!pB) return -1;
+        return pA.localeCompare(pB, undefined, { numeric: true, sensitivity: 'base' });
+    });
+
     const startY = 32 + cardHeight + 6;
-    const rows = policies.map((p, idx) => {
+    const rows = sortedPolicies.map((p, idx) => {
         const isSubmitted = p.documentStatus === 'submitted';
         const statusText = isSubmitted
             ? (p.documentSubmittedAt ? `Submitted (${formatDate(p.documentSubmittedAt)})` : 'Submitted')
