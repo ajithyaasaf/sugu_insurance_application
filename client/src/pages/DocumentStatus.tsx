@@ -8,6 +8,7 @@ import SearchableSelect from '../components/ui/SearchableSelect';
 import TableSkeleton from '../components/ui/TableSkeleton';
 import Button from '../components/ui/Button';
 import { formatDate, formatVehicleClass } from '../utils/format';
+import { generateDocumentStatusPdf } from '../utils/documentStatusPdf';
 import { AGENT_ACCOUNT_OPTIONS } from '../utils/constants';
 import toast from 'react-hot-toast';
 import {
@@ -16,6 +17,7 @@ import {
     HiOutlineCheckCircle,
     HiOutlineClock,
     HiOutlineDocumentText,
+    HiOutlineDocumentDownload,
     HiOutlineEye,
     HiOutlineRefresh,
     HiOutlineFilter,
@@ -80,6 +82,7 @@ const DocumentStatus: React.FC = () => {
     const [submittedDate, setSubmittedDate] = useState<string>(getTodayInputDate());
     const [documentNotes, setDocumentNotes] = useState<string>('');
     const [isUpdating, setIsUpdating] = useState(false);
+    const [isExporting, setIsExporting] = useState(false);
 
     const fetchDocumentPolicies = useCallback(async (page = 1) => {
         setLoading(true);
@@ -157,6 +160,41 @@ const DocumentStatus: React.FC = () => {
         }
     };
 
+    const handleExportPdf = async () => {
+        setIsExporting(true);
+        toast.loading('Generating Document Status PDF...', { id: 'doc-export-pdf' });
+        try {
+            const res = await api.get('/policies/document-status', {
+                params: {
+                    page: 1,
+                    limit: 10000,
+                    search: search || undefined,
+                    documentStatus: statusFilter || undefined,
+                    agentAccount: accountFilter || undefined,
+                    dateFrom: dateFromFilter || undefined,
+                    dateTo: dateToFilter || undefined,
+                },
+            });
+            const exportPolicies = res.data.data || [];
+            if (exportPolicies.length === 0) {
+                toast.error('No matching policies to export', { id: 'doc-export-pdf' });
+                return;
+            }
+            generateDocumentStatusPdf({
+                policies: exportPolicies,
+                agentAccount: accountFilter || undefined,
+                documentStatus: statusFilter || undefined,
+                dateFrom: dateFromFilter || undefined,
+                dateTo: dateToFilter || undefined,
+            });
+            toast.success('Document Status PDF downloaded!', { id: 'doc-export-pdf' });
+        } catch (err: any) {
+            toast.error(err.response?.data?.message || 'Failed to generate PDF', { id: 'doc-export-pdf' });
+        } finally {
+            setIsExporting(false);
+        }
+    };
+
     const activeFilterCount =
         (statusFilter ? 1 : 0) +
         (accountFilter ? 1 : 0) +
@@ -175,15 +213,26 @@ const DocumentStatus: React.FC = () => {
                         Manage client document submissions for New India Assurance policies (Senthil & Krishnaveni).
                     </p>
                 </div>
-                <button
-                    type="button"
-                    onClick={() => fetchDocumentPolicies(meta.page)}
-                    className="btn-secondary"
-                    disabled={loading}
-                >
-                    <HiOutlineRefresh className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-                    Refresh
-                </button>
+                <div className="flex items-center gap-2">
+                    <button
+                        type="button"
+                        onClick={handleExportPdf}
+                        className="btn-primary"
+                        disabled={loading || isExporting || policies.length === 0}
+                    >
+                        <HiOutlineDocumentDownload className="w-4 h-4" />
+                        {isExporting ? 'Exporting...' : 'Export PDF'}
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => fetchDocumentPolicies(meta.page)}
+                        className="btn-secondary"
+                        disabled={loading}
+                    >
+                        <HiOutlineRefresh className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+                        Refresh
+                    </button>
+                </div>
             </div>
 
             {/* KPI Summary Cards */}
